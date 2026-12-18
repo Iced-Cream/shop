@@ -1298,6 +1298,19 @@
       "sha256": "f1e9cb2c39eb52af15e7cf8ad25596e46f550e4f748bc9dd60d63a44da2dd9c1"
     },
     {
+      "repo": "elekloader/elekloader", "tag": "core-ar2-v0.36", "file": "core-ar2-0.36.elemod", "kind": "core",
+      "device": "analog-rytm-mk2",
+      "sha256": "9acf146b8b242ced26ef6abe1f86d456c04925f9bcd4467c97760e20f8eb7256"
+    },
+    {
+      "repo": "elekloader/elekloader", "tag": "smpl-machines-v0.6", "file": "smpl-machines-0.6.elemod",
+      "device": "analog-rytm-mk2", "needs_core": "0.34",
+      "sha256": "7cc6084640ad8a5ee0c05b4231bdfd44c5e18275f95d55fe7e5e99bc503d2c57",
+      "summary": "SMPL machines: a second machine layer on the SMPL page.",
+      "on_unit": "Ran on an Analog Rytm MKII, OS 1.74, on its own and together with TempoSlice; hand-tested, not logged.",
+      "hold": "Other machine mods build on it: a maintainer checks each new version first."
+    },
+    {
       "repo": "Iced-Cream/analoghealth", "tag": "v1.3", "file": "analoghealth-1.3.elemod",
       "device": "analog-rytm-mk2",
       "sha256": "c32aa50cd6fdbbd75484792abe3d2663fb3511dd33ae2c1cf5dc548b62a22088",
