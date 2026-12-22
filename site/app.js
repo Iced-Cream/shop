@@ -109,10 +109,15 @@ const Locks = {
   put(p, converter, store) {
     try { localStorage.setItem(this.key(p, converter), JSON.stringify(store)); } catch { /* storage off: fine */ }
   },
-  del(p) {
+  keys(p) {
+    try { return Object.keys(localStorage).filter(k => k.startsWith(LOCKS + p.id + '.')); } catch { return []; }   // storage off: none
+  },
+  del(p) { for (const k of this.keys(p)) localStorage.removeItem(k); },
+  // a new profile for another OS version of the device: it goes on from the older one's
+  copy(from, to) {
     try {
-      for (const k of Object.keys(localStorage)) if (k.startsWith(LOCKS + p.id + '.')) localStorage.removeItem(k);
-    } catch { /* storage off: none kept */ }
+      for (const k of this.keys(from)) localStorage.setItem(LOCKS + to.id + k.slice((LOCKS + from.id).length), localStorage.getItem(k));
+    } catch { /* storage off: fine */ }
   },
 };
 
@@ -2344,6 +2349,13 @@ function makeProfile(name, stock = null) {
   return p;
 }
 
+// the profile a new one for this device goes on from (its lockfiles), when nobody chose: the one in use, else the
+// device's only one that has any; null when there is none, or more than one to guess from
+function olderProfile(had, device) {
+  const olds = S.profiles.filter(x => x.device === device && Locks.keys(x).length);
+  return olds.includes(had) ? had : olds.length === 1 ? olds[0] : null;
+}
+
 // the window's _remember: the ticked mods are the current profile's
 function remember() {
   const p = cur();
@@ -2483,6 +2495,9 @@ async function setStock(name, data) {
     let fresh = false;
     if (p && !p.sha && (!p.device || p.device === k)) {
       Object.assign(p, { device: k, os: r.os, sha: r.sha256, file: r.file });
+      const from = S.profiles.find(x => x.id === p.from && x.device === k);   // chosen in New profile
+      if (from) Locks.copy(from, p);
+      delete p.from;
       fresh = !p.mods.length;
       if (fresh) st.enabled = await freshTicks(!p.empty); else tickProfile(p, false);
       delete p.empty;
@@ -2490,15 +2505,18 @@ async function setStock(name, data) {
       tickProfile(p, false);
     } else {
       const had = p;
+      let kept = '';
       p = S.profiles.find(x => x.sha === r.sha256);
       if (p) {
         tickProfile(p, false);
       } else {
+        const from = olderProfile(had, k);
         p = makeProfile(uniqueName(had ? `${r.dev.name} ${r.os}` : 'Default'), r);
+        if (from) { Locks.copy(from, p); kept = ` Saved mod settings stay where "${from.name}" has them.`; }
         st.enabled = await freshTicks(true);
         fresh = true;
       }
-      if (had) toast(`Profile "${p.name}": ${osLabel(p)}. Each profile keeps its own stock OS.`);
+      if (had) toast(`Profile "${p.name}": ${osLabel(p)}. Each profile keeps its own stock OS.${kept}`);
     }
     S.current = p.id;
     // a converter's unit chosen on the TELOS page before this file was here (pickTelosDevice): this profile is for it
@@ -3098,12 +3116,16 @@ function openNewProfile() {
   $('ps-same-label').textContent = sd ? `${sd.name} · OS ${st.stock.os}` : '';
   $(sd ? 'ps-same' : 'ps-other').checked = true;
   $('ps-error').hidden = true;
+  const olds = S.profiles.filter(p => Locks.keys(p).length);
+  $('ps-from').replaceChildren(el('option', { value: '' }, 'None: start fresh'),
+    ...olds.map(p => el('option', { value: p.id, selected: p === cur() }, `${p.name} (${osLabel(p)})`)));
   renderNewProfile();
   $('profile-sheet').showModal();
   $('ps-name').select();
 }
 
 function renderNewProfile() {
+  $('ps-from-row').hidden = !$('ps-other').checked || $('ps-from').options.length < 2;
   $('ps-copy-row').hidden = !(dev() && $('ps-same').checked);
 }
 
@@ -3127,6 +3149,7 @@ async function createProfile() {
   } else {
     const p = makeProfile(name);
     p.empty = true;                    // its stock file ticks the core only
+    p.from = $('ps-from').value || null;   // the profile whose lockfiles it goes on from, if its file is for that device
     await switchProfile(p.id);
     location.hash = '#build';
     toast(`Profile "${name}" made. Now drop in its stock OS file.`);
