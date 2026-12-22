@@ -96,6 +96,26 @@ function saveSettings() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* storage off: fine */ }
 }
 
+// A profile's lockfiles (the engine's `store`): where its last build put each mod's saved fields. The next build is
+// given it and keeps them there, so projects saved before still load them. One for each unit the profile builds for:
+// its device, or a converter's (as the desktop app's stores). Not in S: a page left open in another tab writes the
+// whole of S as it knows it, and would put an older lockfile back.
+const LOCKS = 'elekloader.store.';
+const Locks = {
+  key: (p, converter) => LOCKS + p.id + '.' + (converter || p.device),
+  get(p, converter) {
+    try { return JSON.parse(localStorage.getItem(this.key(p, converter))); } catch { return null; }
+  },
+  put(p, converter, store) {
+    try { localStorage.setItem(this.key(p, converter), JSON.stringify(store)); } catch { /* storage off: fine */ }
+  },
+  del(p) {
+    try {
+      for (const k of Object.keys(localStorage)) if (k.startsWith(LOCKS + p.id + '.')) localStorage.removeItem(k);
+    } catch { /* storage off: none kept */ }
+  },
+};
+
 // The stock file and the mods, only when the user ticks "Keep my stock file
 // and mods in this browser". IndexedDB keeps them on this computer.
 const Files = {
@@ -2655,6 +2675,7 @@ async function versionChanged() {
 
 async function build() {
   const paths = [...st.enabled].sort();
+  const p = cur(), converter = convKey();
   st.busy = true;
   for (const u of st.urls) URL.revokeObjectURL(u);
   st.urls = [];
@@ -2694,8 +2715,10 @@ async function build() {
   };
   try {
     const r = await engine.call('build', {
-      enabled: paths, version: $('version').value, name: $('out-name').value, converter: convKey(),
+      enabled: paths, version: $('version').value, name: $('out-name').value, converter,
+      store: Locks.get(p, converter),
     }, null, onlog);
+    if (r.ok && r.store) Locks.put(p, converter, r.store);   // (none from a core without mod storage: the last one stays)
     clearInterval(timer);
     frac = 1;
     over = true;
@@ -3200,6 +3223,7 @@ function wire() {
     const p = cur();
     if (!p || !confirm(`Delete the profile "${p.name}"? (Its mods stay added.)`)) return;
     S.profiles = S.profiles.filter(x => x !== p);
+    Locks.del(p);
     if (p.sha && !S.profiles.some(x => x.sha === p.sha)) Files.del('stock:' + p.sha).catch(() => {});
     const next = S.profiles.find(inUse) || S.profiles[0];
     if (next) {
